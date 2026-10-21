@@ -3,7 +3,7 @@ import { useLoaderData, useFetcher, useSubmit, useNavigation } from "@remix-run/
 import { useState, useCallback, useEffect, useRef } from "react";
 import {
     Page, Layout, Card, IndexTable, Button, Badge, Modal, FormLayout,
-    TextField, Text, BlockStack, InlineStack, Banner, List, Box
+    TextField, Text, BlockStack, InlineStack, Banner, List, Box, Tooltip
 } from "@shopify/polaris";
 import prisma from "../db.server";
 import { authenticate } from "../shopify.server";
@@ -93,6 +93,12 @@ async function syncParcelReturned({ admin, parcel }) {
         return { synced: false, local: true, error: null };
     }
 
+    return syncShopifyReturn({ admin, parcel });
+}
+
+// Shopify half of a return (returnCreate + dispose). Safe to call again for a
+// parcel whose earlier attempt failed - it never touches the local status.
+async function syncShopifyReturn({ admin, parcel }) {
     try {
         const rfRes = await admin.graphql(
             `#graphql
@@ -138,7 +144,7 @@ async function syncParcelReturned({ admin, parcel }) {
                                 node {
                                     id
                                     lineItems(first: 50) {
-                                        edges { node { id quantity } }
+                                        edges { node { id totalQuantity } }
                                     }
                                 }
                             }
@@ -176,7 +182,7 @@ async function syncParcelReturned({ admin, parcel }) {
             for (const liEdge of lineItemEdges) {
                 dispositionInputs.push({
                     reverseFulfillmentOrderLineItemId: liEdge.node.id,
-                    quantity: liEdge.node.quantity,
+                    quantity: liEdge.node.totalQuantity,
                     dispositionType: "RESTOCKED",
                     locationId
                 });
@@ -278,6 +284,27 @@ export async function action({ request }) {
         }
 
         return json({ intent: "mark_returned", results });
+    }
+
+    if (intent === "retry_sync") {
+        const parcelIds = formData.getAll("parcelIds[]").map(Number);
+        const parcels = await prisma.parcel.findMany({
+            where: {
+                id: { in: parcelIds },
+                dispatchStatus: "returned",
+                shopifyReturnId: null,
+                fulfillmentId: { not: "custom" }
+            }
+        });
+
+        const results = [];
+        for (const parcel of parcels) {
+            if (!parcel.fulfillmentId) continue;
+            const result = await syncShopifyReturn({ admin, parcel });
+            results.push({ awbNumber: parcel.awbNumber, ...result });
+        }
+
+        return json({ intent: "retry_sync", results });
     }
 
     return json({ error: "Invalid intent" }, { status: 400 });
@@ -382,6 +409,28 @@ export default function Returns() {
         }
     }, [fetcher.state, fetcher.data, scannedParcels]);
 
+    const retryFetcher = useFetcher();
+    const isRetrying = retryFetcher.state !== "idle";
+    const retryingIds = isRetrying ? retryFetcher.formData?.getAll("parcelIds[]") || [] : [];
+
+    useEffect(() => {
+        if (retryFetcher.state === "idle" && retryFetcher.data?.intent === "retry_sync") {
+            const results = retryFetcher.data.results || [];
+            const synced = results.filter((r) => r.synced).length;
+            const failed = results.length - synced;
+            setSummaryBanner(`Retried ${results.length} return(s): ${synced} synced to Shopify, ${failed} still failed.`);
+        }
+    }, [retryFetcher.state, retryFetcher.data]);
+
+    const failedParcels = returnedParcels.filter((p) => !p.shopifyReturnId && p.shopifyReturnError);
+
+    const retrySync = (ids) => {
+        const formData = new FormData();
+        formData.append("intent", "retry_sync");
+        ids.forEach((id) => formData.append("parcelIds[]", id));
+        retryFetcher.submit(formData, { method: "post" });
+    };
+
     const handleAwbSubmit = (e) => {
         if (e) {
             e.preventDefault();
@@ -421,7 +470,23 @@ export default function Returns() {
 
     const syncBadge = (row) => {
         if (row.shopifyReturnId) return <Badge tone="success">Synced</Badge>;
-        if (row.shopifyReturnError) return <Badge tone="critical">Failed</Badge>;
+        if (row.shopifyReturnError) {
+            return (
+                <InlineStack gap="200" blockAlign="center" wrap={false}>
+                    <Tooltip content={row.shopifyReturnError}>
+                        <Badge tone="critical">Failed</Badge>
+                    </Tooltip>
+                    <Button
+                        size="slim"
+                        onClick={() => retrySync([row.id])}
+                        loading={retryingIds.includes(String(row.id))}
+                        disabled={isRetrying}
+                    >
+                        Retry
+                    </Button>
+                </InlineStack>
+            );
+        }
         return <Badge>Local Only</Badge>;
     };
 
@@ -504,6 +569,22 @@ export default function Returns() {
 
                 <Layout.Section>
                     <Card padding="0">
+                        {failedParcels.length > 0 && (
+                            <Box padding="400" borderBlockEndWidth="025" borderColor="border">
+                                <InlineStack align="space-between" blockAlign="center">
+                                    <Text as="p" tone="critical">
+                                        {failedParcels.length} return(s) failed to sync to Shopify.
+                                    </Text>
+                                    <Button
+                                        onClick={() => retrySync(failedParcels.map((p) => p.id))}
+                                        loading={isRetrying && retryingIds.length > 1}
+                                        disabled={isRetrying}
+                                    >
+                                        Retry all failed
+                                    </Button>
+                                </InlineStack>
+                            </Box>
+                        )}
                         <IndexTable
                             resourceName={{ singular: "returned parcel", plural: "returned parcels" }}
                             itemCount={returnedParcels.length}

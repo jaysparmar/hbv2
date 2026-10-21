@@ -1,5 +1,6 @@
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
+import { getPendingPaymentParcels } from "../utils/pendingPayments.server";
 import * as xlsx from "xlsx";
 
 const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
@@ -143,17 +144,7 @@ export const loader = async ({ request }) => {
 
     // --- PENDING PAYMENT REPORT ---
     if (reportType === "payments") {
-        const deliveries = await prisma.delivery.findMany({
-            where: {
-                createdAt: {
-                    gte: new Date(`${startDate}T00:00:00Z`),
-                    lte: new Date(`${endDate}T23:59:59Z`),
-                }
-            },
-            orderBy: {
-                createdAt: "desc"
-            }
-        });
+        const pending = await getPendingPaymentParcels(startDate, endDate);
 
         const aoa = [
             [
@@ -175,56 +166,56 @@ export const loader = async ({ request }) => {
                 "Courier Charges",
                 "Order Source",
                 "Is Completed?",
+                "COD Amount",
                 "Remaining Amount"
             ]
         ];
 
-        deliveries.forEach(row => {
+        pending.forEach(({ parcel, delivery, codValue }) => {
             let city = "";
             let state = "";
-            if (row.officeName) {
-                const parts = row.officeName.split(", ");
+            if (delivery?.officeName) {
+                const parts = delivery.officeName.split(", ");
                 if (parts.length >= 2) {
                     city = parts[0];
                     state = parts.slice(1).join(", ");
                 } else {
-                    city = row.officeName;
+                    city = delivery.officeName;
                 }
             }
 
             let days = "";
-            if (row.createdAt && row.deliveredDate) {
-                const diffTime = Math.abs(new Date(row.deliveredDate) - new Date(row.createdAt));
+            if (parcel.createdAt && delivery?.deliveredDate) {
+                const diffTime = Math.abs(new Date(delivery.deliveredDate) - new Date(parcel.createdAt));
                 days = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
             }
 
-            const remainingAmount = row.billDate ? 0 : row.codValue;
-
             aoa.push([
-                row.codInvoiceNumber || row.id.toString(),
-                formatDDMMYYYY(row.createdAt),
-                row.contractId || "",
-                row.customerName || "",
-                row.customerId || "",
+                delivery?.codInvoiceNumber || "",
+                formatDDMMYYYY(parcel.createdAt),
+                parcel.orderName || delivery?.contractId || "",
+                delivery?.customerName || "",
+                delivery?.customerId || "",
                 city,
-                row.officeId || "",
+                delivery?.officeId || "",
                 state,
-                formatDDMMYYYY(row.createdAt),
-                formatDDMMYYYY(row.createdAt),
-                formatDDMMYYYY(row.billDate),
-                row.articleNumber || "",
+                formatDDMMYYYY(parcel.createdAt),
+                formatDDMMYYYY(parcel.createdAt),
+                "", // Payment Date
+                parcel.awbNumber || "",
                 days,
-                formatDDMMYYYY(row.deliveredDate),
+                formatDDMMYYYY(delivery?.deliveredDate),
                 "", // Return Date
-                row.codCommission || 0,
-                row.contractMode || "",
-                row.billDate ? "Yes" : "",
-                remainingAmount
+                delivery?.codCommission || 0,
+                delivery?.contractMode || "",
+                "",
+                codValue,
+                codValue
             ]);
         });
 
-        const totalRemaining = deliveries.reduce((sum, r) => sum + (r.billDate ? 0 : r.codValue), 0);
-        aoa.push(["TOTAL PENDING", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", totalRemaining]);
+        const totalRemaining = pending.reduce((sum, r) => sum + r.codValue, 0);
+        aoa.push(["TOTAL PENDING", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", totalRemaining, totalRemaining]);
 
         const worksheet = xlsx.utils.aoa_to_sheet(aoa);
         const workbook = xlsx.utils.book_new();

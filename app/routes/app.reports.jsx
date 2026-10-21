@@ -21,6 +21,7 @@ import {
 } from "@shopify/polaris";
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
+import { getPendingPaymentParcels } from "../utils/pendingPayments.server";
 import * as xlsx from "xlsx";
 
 const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
@@ -179,34 +180,24 @@ export const loader = async ({ request }) => {
 
     // --- PENDING PAYMENT REPORT ---
     if (reportType === "payments") {
-        const deliveries = await prisma.delivery.findMany({
-            where: {
-                createdAt: {
-                    gte: new Date(`${startDate}T00:00:00Z`),
-                    lte: new Date(`${endDate}T23:59:59Z`),
-                }
-            },
-            orderBy: {
-                createdAt: "desc"
-            }
-        });
+        const pending = await getPendingPaymentParcels(startDate, endDate);
 
-        const deliveriesData = deliveries.map((row, idx) => {
-            const remainingAmount = row.billDate ? 0 : row.codValue;
+        const deliveriesData = pending.map(({ parcel, delivery, codValue }, idx) => {
             return {
                 srNo: idx + 1,
-                vchNo: row.codInvoiceNumber || row.id.toString(),
-                date: formatDDMMYYYY(row.createdAt),
-                orderNo: row.contractId || "",
-                customer: row.customerName || "",
-                mobNo: row.customerId || "",
-                trackingNo: row.articleNumber || "",
-                deliveryDate: formatDDMMYYYY(row.deliveredDate),
-                paymentDate: formatDDMMYYYY(row.billDate),
-                courierCharges: row.codCommission || 0,
-                remainingAmount,
-                source: row.contractMode || "",
-                completed: row.billDate ? "Yes" : "No"
+                vchNo: delivery?.codInvoiceNumber || "",
+                date: formatDDMMYYYY(parcel.createdAt),
+                orderNo: parcel.orderName || delivery?.contractId || "",
+                customer: delivery?.customerName || "",
+                mobNo: delivery?.customerId || "",
+                trackingNo: parcel.awbNumber || "",
+                deliveryDate: formatDDMMYYYY(delivery?.deliveredDate),
+                paymentDate: "",
+                courierCharges: delivery?.codCommission || 0,
+                codAmount: codValue,
+                remainingAmount: codValue,
+                source: delivery?.contractMode || "",
+                completed: "No"
             };
         });
 
@@ -574,6 +565,7 @@ export default function Reports() {
                                         { title: "Order No." },
                                         { title: "Customer" },
                                         { title: "Tracking No. (AWB)" },
+                                        { title: "COD Amount" },
                                         { title: "Delivery Date" },
                                         { title: "Payment Date" },
                                         { title: "Courier Charges" },
@@ -597,6 +589,7 @@ export default function Reports() {
                                             <IndexTable.Cell>
                                                 <Text fontWeight="bold" as="span">{row.trackingNo}</Text>
                                             </IndexTable.Cell>
+                                            <IndexTable.Cell>₹{row.codAmount}</IndexTable.Cell>
                                             <IndexTable.Cell>{row.deliveryDate || "—"}</IndexTable.Cell>
                                             <IndexTable.Cell>{row.paymentDate || "—"}</IndexTable.Cell>
                                             <IndexTable.Cell>₹{row.courierCharges}</IndexTable.Cell>
