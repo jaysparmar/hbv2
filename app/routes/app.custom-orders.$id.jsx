@@ -10,6 +10,7 @@ import prisma from "../db.server";
 import { useState, useEffect, useCallback } from "react";
 import { printLabel } from "../utils/printLabel";
 import { printInvoice } from "../utils/printInvoice";
+import { getRemainingCustomCOD, syncCustomParcelCOD } from "../utils/customOrderCod.server";
 import { INDIAN_STATES } from "../utils/indianStates";
 import EngravingCard from "../components/EngravingCard";
 import {
@@ -111,10 +112,11 @@ export const action = async ({ request, params }) => {
         newStatus = "FULLY PAID";
       }
 
-      await prisma.customOrder.update({
+      const updatedOrder = await prisma.customOrder.update({
         where: { id: orderId },
         data: { partialPaymentAmount: newPartial, paymentStatus: newStatus }
       });
+      await syncCustomParcelCOD(prisma, updatedOrder);
 
       return json({ success: true, intent: "addPayment" });
     } else if (mode === "Razorpay") {
@@ -209,6 +211,11 @@ export const action = async ({ request, params }) => {
       }
 
       await ensureEngravingInvoice(tx, `custom-${orderId}`);
+      // Never trust the COD sent by the form: it can be stale if a payment was just added.
+      const freshOrder = await tx.customOrder.findUnique({ where: { id: orderId } });
+      const remainingCOD = await getRemainingCustomCOD(tx, freshOrder);
+      const requestedCOD = parseFloat(parcelValueOfRepayment) || 0;
+      const safeCOD = Math.min(Math.max(0, requestedCOD), remainingCOD);
 
       const newParcel = await tx.parcel.create({
         data: {
@@ -217,7 +224,7 @@ export const action = async ({ request, params }) => {
           fulfillmentId: "custom",
           carrierId, carrierName, awbNumber,
           length: parcelLength, width: parcelWidth, height: parcelHeight, weight: parcelWeight,
-          valueOfRepayment: parcelValueOfRepayment,
+          valueOfRepayment: safeCOD > 0 ? String(safeCOD) : "0",
           addons: {
             create: addonPayload.map(a => ({ addonId: parseInt(a.id, 10), quantity: a.quantity }))
           }

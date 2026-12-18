@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import prisma from "../db.server";
+import { syncCustomParcelCOD } from "../utils/customOrderCod.server";
 
 // Handle GET requests (e.g. browser ping or uptime checks)
 export const loader = async () => {
@@ -126,13 +127,14 @@ export const action = async ({ request }) => {
         }
 
         // 3. Update CustomOrder automatically
-        await prisma.customOrder.update({
+        const updatedOrder = await prisma.customOrder.update({
           where: { id: order.id },
           data: {
             partialPaymentAmount: newPartial,
             paymentStatus: newStatus
           }
         });
+        await syncCustomParcelCOD(prisma, updatedOrder);
 
         console.log(`[razorpay-webhook] Payment confirmed. CustomOrder ${orderName} automatically updated to ${newStatus} (Total Paid: ${newPartial})`);
       }

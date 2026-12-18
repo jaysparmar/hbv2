@@ -8,7 +8,7 @@ const PRINT_SETTING_KEYS = [
     "label_from_city", "label_from_province", "label_from_zip", "label_from_phone"
 ];
 
-export const loader = async ({ params }) => {
+export const loader = async ({ params, request }) => {
     const orderId = parseInt(params.id, 10);
     if (!orderId) return new Response("Invalid order ID", { status: 400 });
 
@@ -55,7 +55,10 @@ export const loader = async ({ params }) => {
       }})) }
     };
 
-    const [flaggedParcel] = await withBnplFlags([parcels[0]]);
+    const parcelId = parseInt(new URL(request.url).searchParams.get("parcelId"), 10);
+    const parcel = parcels.find(p => p.id === parcelId) || parcels[0];
+    const [flaggedParcel] = await withBnplFlags([parcel]);
+
     const html = generateLabelHtml({ order: adaptedOrder, shop: {}, parcel: flaggedParcel, printSettings: s });
     return new Response(html, { headers: { "Content-Type": "text/html" } });
 };
