@@ -11,6 +11,23 @@ export const PRINT_SETTING_KEYS = [
     "invoice_from_phone", "invoice_from_email", "invoice_signature",
 ];
 
+/**
+ * Annotates parcels with `showBnplInfo`, true when the parcel's carrier has the
+ * "Show BNPL info on bill and label" toggle enabled. Labels and bills read this
+ * flag to decide whether to render the BNPL block.
+ */
+export async function withBnplFlags(parcels) {
+    const carrierIds = [...new Set(parcels.map(p => p.carrierId).filter(id => id != null))];
+    const enabled = carrierIds.length
+        ? await prisma.carrier.findMany({
+            where: { id: { in: carrierIds }, showBnplInfo: true },
+            select: { id: true },
+        })
+        : [];
+    const enabledIds = new Set(enabled.map(c => c.id));
+    return parcels.map(p => ({ ...p, showBnplInfo: p.carrierId != null && enabledIds.has(p.carrierId) }));
+}
+
 export async function getPrintSettings() {
     const rows = await prisma.setting.findMany({
         where: { key: { in: PRINT_SETTING_KEYS } },

@@ -30,6 +30,7 @@ import prisma from "../db.server";
 import FulfillmentWizard from "../components/FulfillmentWizard";
 import { printLabel } from "../utils/printLabel";
 import { printInvoice } from "../utils/printInvoice";
+import { withBnplFlags } from "../utils/printSettings.server";
 
 export const loader = async ({ request, params }) => {
     const { admin } = await authenticate.admin(request);
@@ -152,11 +153,11 @@ export const loader = async ({ request, params }) => {
         orderBy: { name: "asc" },
     });
 
-    const parcels = await prisma.parcel.findMany({
+    const parcels = await withBnplFlags(await prisma.parcel.findMany({
         where: { orderId },
         orderBy: { createdAt: "desc" },
         include: { addons: { include: { addon: true } } },
-    });
+    }));
 
     // Load print settings
     const PRINT_SETTING_KEYS = [

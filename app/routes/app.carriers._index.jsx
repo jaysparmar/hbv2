@@ -51,6 +51,7 @@ export const action = async ({ request }) => {
                 name: formData.get("name"),
                 trackingUrl: formData.get("trackingUrl"),
                 isActive: formData.get("isActive") === "true",
+                showBnplInfo: formData.get("showBnplInfo") === "true",
             },
         });
         return json({ status: "success", message: "Carrier created" });
@@ -64,6 +65,7 @@ export const action = async ({ request }) => {
                 name: formData.get("name"),
                 trackingUrl: formData.get("trackingUrl"),
                 isActive: formData.get("isActive") === "true",
+                showBnplInfo: formData.get("showBnplInfo") === "true",
             },
         });
         return json({ status: "success", message: "Carrier updated" });
@@ -168,6 +170,7 @@ export default function CarrierMaster() {
     const [name, setName] = useState("");
     const [trackingUrl, setTrackingUrl] = useState("");
     const [isActive, setIsActive] = useState(true);
+    const [showBnplInfo, setShowBnplInfo] = useState(false);
 
     const isSubmitting = navigation.state === "submitting";
 
@@ -175,6 +178,7 @@ export default function CarrierMaster() {
         setName("");
         setTrackingUrl("");
         setIsActive(true);
+        setShowBnplInfo(false);
         setEditingCarrier(null);
     }, []);
 
@@ -188,6 +192,7 @@ export default function CarrierMaster() {
         setName(carrier.name);
         setTrackingUrl(carrier.trackingUrl);
         setIsActive(carrier.isActive);
+        setShowBnplInfo(carrier.showBnplInfo);
         setIsModalOpen(true);
     }, []);
 
@@ -202,14 +207,15 @@ export default function CarrierMaster() {
             actionType: editingCarrier ? "update" : "create",
             name,
             trackingUrl,
-            isActive: isActive.toString()
+            isActive: isActive.toString(),
+            showBnplInfo: showBnplInfo.toString(),
         };
         if (editingCarrier) {
             formData.id = editingCarrier.id;
         }
         submit(formData, { method: "post" });
         handleChange();
-    }, [editingCarrier, name, trackingUrl, isActive, submit, handleChange]);
+    }, [editingCarrier, name, trackingUrl, isActive, showBnplInfo, submit, handleChange]);
 
 
     const rowMarkup = carriers.map((carrier, index) => (
@@ -333,6 +339,12 @@ export default function CarrierMaster() {
                             label="Active"
                             checked={isActive}
                             onChange={setIsActive}
+                        />
+                        <Checkbox
+                            label="Show BNPL info on bill and label"
+                            helpText="When on, the BNPL box is printed on shipping labels and bills for this carrier's parcels."
+                            checked={showBnplInfo}
+                            onChange={setShowBnplInfo}
                         />
                     </BlockStack>
                 </Modal.Section>

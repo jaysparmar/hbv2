@@ -1,7 +1,7 @@
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
 import { buildParcelWhere } from "../utils/parcelFilters.server";
-import { getPrintSettings } from "../utils/printSettings.server";
+import { getPrintSettings, withBnplFlags } from "../utils/printSettings.server";
 import { resolveOrderForPrint } from "../utils/resolveOrderForPrint.server";
 import { generateLabelsPdfBuffer } from "../utils/labelPdf.server";
 
@@ -33,10 +33,10 @@ export async function loader({ request }) {
         return new Response(`Too many parcels selected (${parcelIds.length}). Please narrow your filter to ${MAX_PARCELS_PER_JOB} or fewer parcels per print job.`, { status: 400 });
     }
 
-    const parcels = await prisma.parcel.findMany({
+    const parcels = await withBnplFlags(await prisma.parcel.findMany({
         where: { id: { in: parcelIds } },
         include: { addons: { include: { addon: true } } },
-    });
+    }));
     const parcelsById = new Map(parcels.map((p) => [p.id, p]));
     const orderedParcels = parcelIds.map((id) => parcelsById.get(id)).filter(Boolean);
 

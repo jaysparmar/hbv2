@@ -1,7 +1,9 @@
 import { generateInvoiceHtml } from "../utils/printInvoice";
 import prisma from "../db.server";
+import { withBnplFlags } from "../utils/printSettings.server";
 
 const PRINT_SETTING_KEYS = [
+    "label_bnpl_line1", "label_bnpl_line2", "label_biller_id",
     "invoice_company_name", "invoice_title", "invoice_gstin",
     "invoice_footer", "invoice_terms",
     "invoice_from_address1", "invoice_from_address2",
@@ -56,6 +58,6 @@ export const loader = async ({ params }) => {
       }})) }
     };
 
-    const html = generateInvoiceHtml({ order: adaptedOrder, shop: {}, printSettings: s, parcels, invoiceNumber: invoice?.invoiceNumber });
+    const html = generateInvoiceHtml({ order: adaptedOrder, shop: {}, printSettings: s, parcels: await withBnplFlags(parcels), invoiceNumber: invoice?.invoiceNumber });
     return new Response(html, { headers: { "Content-Type": "text/html" } });
 };

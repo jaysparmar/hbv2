@@ -1,5 +1,6 @@
 import { generateLabelHtml } from "../utils/printLabel";
 import prisma from "../db.server";
+import { withBnplFlags } from "../utils/printSettings.server";
 
 const PRINT_SETTING_KEYS = [
     "label_header", "label_bnpl_line1", "label_bnpl_line2", "label_biller_id",
@@ -54,6 +55,7 @@ export const loader = async ({ params }) => {
       }})) }
     };
 
-    const html = generateLabelHtml({ order: adaptedOrder, shop: {}, parcel: parcels[0], printSettings: s });
+    const [flaggedParcel] = await withBnplFlags([parcels[0]]);
+    const html = generateLabelHtml({ order: adaptedOrder, shop: {}, parcel: flaggedParcel, printSettings: s });
     return new Response(html, { headers: { "Content-Type": "text/html" } });
 };

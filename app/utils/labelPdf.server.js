@@ -55,7 +55,7 @@ function divider() {
 function buildLabelBlock({ order, shop, parcel, printSettings }) {
     const {
         codAmount, isCOD, addr, cName, customerPhone, orderDate, products, fmt,
-        headerText, bnplLine1, bnplLine2, billerId, fromName, storeAddr,
+        headerText, showBnpl, bnplLine1, bnplLine2, billerId, fromName, storeAddr,
     } = buildLabelViewModel({ order, shop, parcel, printSettings });
 
     const content = [];
@@ -66,11 +66,13 @@ function buildLabelBlock({ order, shop, parcel, printSettings }) {
         margin: [0, 0, 0, 4],
     });
 
-    content.push(box([
-        { text: `${bnplLine1}${isCOD ? " (SP-COD)" : ""}`, bold: true, fontSize: 9, alignment: "center" },
-        ...(bnplLine2 ? [{ text: bnplLine2, fontSize: 7.5, alignment: "center", margin: [0, 1, 0, 0] }] : []),
-        ...(billerId ? [{ text: `Biller ID: ${billerId}`, fontSize: 7.5, alignment: "center", margin: [0, 1, 0, 0] }] : []),
-    ]));
+    if (showBnpl) {
+        content.push(box([
+            { text: `${bnplLine1}${isCOD ? " (SP-COD)" : ""}`, bold: true, fontSize: 9, alignment: "center" },
+            ...(bnplLine2 ? [{ text: bnplLine2, fontSize: 7.5, alignment: "center", margin: [0, 1, 0, 0] }] : []),
+            ...(billerId ? [{ text: `Biller ID: ${billerId}`, fontSize: 7.5, alignment: "center", margin: [0, 1, 0, 0] }] : []),
+        ]));
+    }
 
     if (isCOD) {
         content.push(box([

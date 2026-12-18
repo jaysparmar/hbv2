@@ -54,6 +54,12 @@ export function generateInvoiceHtml({ order, shop, printSettings = {}, parcels =
     const footerText = s.invoice_footer || "Thank you for your business!";
     const termsText = s.invoice_terms || "";
 
+    // BNPL block shows only when a parcel on this order ships via a carrier with "Show BNPL info" on.
+    const showBnpl = Array.isArray(parcels) && parcels.some(p => p.showBnplInfo === true);
+    const bnplLine1 = s.label_bnpl_line1 || "BOOKED UNDER BNPL";
+    const bnplLine2 = s.label_bnpl_line2 || "";
+    const billerId = s.label_biller_id || "";
+
     const orderDate = new Date(order.createdAt).toLocaleDateString("en-IN", {
         day: "2-digit", month: "short", year: "numeric",
     });
@@ -149,6 +155,9 @@ table.items tr:nth-child(even) { background: #fff; }
 .footer { margin-top: 4mm; padding-top: 2mm; border-top: 1px solid #000; display: flex; justify-content: space-between; font-size: 7.5pt; color: #000; }
 .terms { margin-top: 3mm; padding: 1.5mm; border: 0.5pt solid #000; border-radius: 1.5mm; font-size: 7.5pt; color: #000; }
 .terms strong { color: #000; display: block; margin-bottom: 0.5mm; font-size: 8pt; }
+.bnpl-box { border: 1pt solid #000; padding: 1.5mm; margin-top: 3mm; text-align: center; }
+.bnpl-main { font-weight: bold; font-size: 9pt; }
+.bnpl-sub { font-size: 7.5pt; margin-top: 0.5mm; }
 .signature { margin-top: 6mm; text-align: right; }
 .signature-line { border-top: 1px solid #000; width: 40mm; display: inline-block; margin-top: 5mm; }
 .signature-img { max-height: 15mm; max-width: 40mm; object-fit: contain; display: inline-block; }
@@ -265,6 +274,13 @@ table.items tr:nth-child(even) { background: #fff; }
             : `<span class="status-badge status-paid">Paid — ${fmt(paidAmount)}</span>`
         }
     </div>
+
+    ${showBnpl ? `
+    <div class="bnpl-box">
+        <div class="bnpl-main">${bnplLine1}</div>
+        ${bnplLine2 ? `<div class="bnpl-sub">${bnplLine2}</div>` : ""}
+        ${billerId ? `<div class="bnpl-sub">Biller ID: ${billerId}</div>` : ""}
+    </div>` : ""}
 
     ${termsText ? `
     <div class="terms">

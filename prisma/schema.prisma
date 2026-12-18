@@ -50,6 +50,7 @@ model Carrier {
   name          String
   trackingUrl   String
   isActive      Boolean        @default(true)
+  showBnplInfo  Boolean        @default(false)
   dispatchments Dispatchment[]
   deliveries    Delivery[]
   createdAt     DateTime       @default(now())

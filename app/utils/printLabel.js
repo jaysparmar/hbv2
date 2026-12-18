@@ -54,6 +54,8 @@ export function buildLabelViewModel({ order, shop, parcel, printSettings = {} })
   const bnplLine1 = s.label_bnpl_line1 || "BOOKED UNDER BNPL";
   const bnplLine2 = s.label_bnpl_line2 || "";
   const billerId = s.label_biller_id || "";
+  // BNPL block is shown only when the parcel's carrier has "Show BNPL info" enabled.
+  const showBnpl = parcel?.showBnplInfo === true;
   const fromName = s.label_from_name || "ADVAIT ENTERPRISE" || "";
   const storeAddr = {
     address1: s.label_from_address1 || shop?.billingAddress?.address1 || "",
@@ -66,7 +68,7 @@ export function buildLabelViewModel({ order, shop, parcel, printSettings = {} })
 
   return {
     codAmount, isCOD, currency, addr, cName, customerPhone, orderDate, products, fmt,
-    headerText, bnplLine1, bnplLine2, billerId, fromName, storeAddr,
+    headerText, showBnpl, bnplLine1, bnplLine2, billerId, fromName, storeAddr,
   };
 }
 
@@ -83,7 +85,7 @@ export function buildLabelViewModel({ order, shop, parcel, printSettings = {} })
 export function generateLabelHtml({ order, shop, parcel, printSettings = {} }) {
   const {
     codAmount, isCOD, addr, cName, customerPhone, orderDate, products, fmt,
-    headerText, bnplLine1, bnplLine2, billerId, fromName, storeAddr,
+    headerText, showBnpl, bnplLine1, bnplLine2, billerId, fromName, storeAddr,
   } = buildLabelViewModel({ order, shop, parcel, printSettings });
 
   return `<!DOCTYPE html>
@@ -118,11 +120,11 @@ td { border: 0.5pt solid #000; padding: 1mm; }
 </style></head>
 <body><div class="label">
 <div class="header">${headerText}</div>
-<div class="bnpl-box">
+${showBnpl ? `<div class="bnpl-box">
   <div class="bnpl-main">${bnplLine1}${isCOD ? " (SP-COD)" : ""}</div>
   ${bnplLine2 ? `<div class="bnpl-sub">${bnplLine2}</div>` : ""}
   ${billerId ? `<div class="bnpl-sub">Biller ID: ${billerId}</div>` : ""}
-</div>
+</div>` : ""}
 ${isCOD ? `
 <div class="cod-box">
   <div style="font-weight:bold;font-size:8pt;">COD COLLECT AMOUNT</div>

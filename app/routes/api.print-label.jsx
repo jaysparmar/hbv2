@@ -1,7 +1,7 @@
 import { json } from "@remix-run/node";
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
-import { getPrintSettings } from "../utils/printSettings.server";
+import { getPrintSettings, withBnplFlags } from "../utils/printSettings.server";
 
 /**
  * API route to fetch the order + shop + print-settings data needed for printing.
@@ -51,7 +51,7 @@ export const action = async ({ request }) => {
             
             shopResultData = (await shopResponse.json())?.data?.shop;
             printSettings = rawSettings;
-            parcels = localParcels;
+            parcels = await withBnplFlags(localParcels);
             invoice = localInvoice;
 
             if (localOrder) {
@@ -152,7 +152,7 @@ export const action = async ({ request }) => {
             orderResultData = orderResult.data?.order;
             shopResultData = shopResult.data?.shop;
             printSettings = rawSettings;
-            parcels = localParcels;
+            parcels = await withBnplFlags(localParcels);
             invoice = localInvoice;
         }
 
