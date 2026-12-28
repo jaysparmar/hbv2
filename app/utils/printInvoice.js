@@ -27,7 +27,7 @@ const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => `&#
  * @param {Object} [params.engraving] - `{ invoiceNumber, lines }`; printed as a second invoice
  * @returns {string} Full HTML document string
  */
-export function generateInvoiceHtml({ order, shop, printSettings = {}, parcels = [], invoiceNumber, engraving }) {
+function renderInvoicePages({ order, shop, printSettings = {}, parcels = [], invoiceNumber, engraving }) {
     const s = printSettings;
     const resolvedInvoiceNumber = invoiceNumber || order.name;
     const currency = order.totalPriceSet.shopMoney.currencyCode;
@@ -231,61 +231,10 @@ export function generateInvoiceHtml({ order, shop, printSettings = {}, parcels =
 </div>`;
     }
 
-    return `<!DOCTYPE html>
-<html><head>
-<meta charset="utf-8">
-<title>Invoice - ${resolvedInvoiceNumber}</title>
-<style>
-@page { size: A4; margin: 4mm; }
-* { box-sizing: border-box; margin: 0; padding: 0; }
-body { font-family: 'Segoe UI', Arial, sans-serif; font-size: 8.5pt; color: #000; line-height: 1.25; }
-.invoice { max-width: 210mm; margin: 0 auto; padding: 4mm; }
-.header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 3mm; padding-bottom: 2mm; border-bottom: 1.5px solid #000; }
-.company-name { font-size: 13pt; font-weight: bold; color: #000; }
-.company-gstin { font-size: 8pt; color: #000; margin-top: 1px; }
-.company-details { font-size: 7.5pt; color: #000; margin-top: 1mm; }
-.invoice-title { text-align: right; }
-.invoice-title h2 { font-size: 12pt; color: #000; text-transform: uppercase; letter-spacing: 1px; }
-.invoice-meta { font-size: 8pt; color: #000; margin-top: 1mm; }
-.invoice-meta strong { color: #000; }
-.addresses { display: flex; gap: 4mm; margin: 3mm 0; }
-.address-block { flex: 1; padding: 2mm; border-radius: 1.5mm; border: 0.5pt solid #000; }
-.address-label { font-size: 7pt; text-transform: uppercase; letter-spacing: 0.5px; color: #000; font-weight: bold; margin-bottom: 1mm; border-bottom: 0.5pt solid #000; padding-bottom: 0.5mm; display: inline-block; }
-.address-name { font-weight: bold; font-size: 9pt; color: #000; }
-table.items { width: 100%; border-collapse: collapse; margin: 3mm 0; border: 0.5px solid #000; }
-table.items th { background: #fff; color: #000; padding: 1mm 1.5mm; font-size: 7.5pt; text-transform: uppercase; border: 0.5px solid #000; }
-table.items td { padding: 1mm 1.5mm; border: 0.5px solid #000; font-size: 8pt; }
-table.items tr:nth-child(even) { background: #fff; }
-.totals { display: flex; justify-content: flex-end; margin-top: 2mm; }
-.totals-table { width: 50%; border-collapse: collapse; }
-.totals-table td { padding: 1mm 1.5mm; font-size: 8pt; }
-.totals-table .total-row { font-weight: bold; font-size: 9pt; color: #000; border-top: 1.5px solid #000; }
-.totals-table .tax-row td { font-size: 8pt; color: #000; }
-.totals-table .label { text-align: right; padding-right: 2mm; }
-.totals-table .value { text-align: right; }
-.amount-words { margin-top: 3mm; padding: 1.5mm; border: 0.5pt solid #000; border-radius: 1.5mm; font-size: 8pt; }
-.amount-words strong { color: #000; }
-.payment-status { margin-top: 3mm; display: flex; gap: 3mm; }
-.status-badge { display: inline-block; padding: 1mm 2mm; border-radius: 1.5mm; font-size: 7.5pt; font-weight: bold; text-transform: uppercase; border: 0.5px solid #000; background: #fff; color: #000; }
-.status-paid { background: #fff; color: #000; border: 1px solid #000; }
-.status-cod { background: #fff; color: #000; border: 1px solid #000; }
-.status-partial { background: #fff; color: #000; border: 1px solid #000; }
-.gst-info { margin-top: 2mm; padding: 1.5mm; border: 0.5pt solid #000; border-radius: 1.5mm; font-size: 7.5pt; color: #000; background: #fff; }
-.footer { margin-top: 4mm; padding-top: 2mm; border-top: 1px solid #000; display: flex; justify-content: space-between; font-size: 7.5pt; color: #000; }
-.terms { margin-top: 3mm; padding: 1.5mm; border: 0.5pt solid #000; border-radius: 1.5mm; font-size: 7.5pt; color: #000; }
-.terms strong { color: #000; display: block; margin-bottom: 0.5mm; font-size: 8pt; }
-.bnpl-box { border: 1pt solid #000; padding: 1.5mm; margin-top: 3mm; text-align: center; }
-.bnpl-main { font-weight: bold; font-size: 9pt; }
-.bnpl-sub { font-size: 7.5pt; margin-top: 0.5mm; }
-.signature { margin-top: 6mm; text-align: right; }
-.signature-line { border-top: 1px solid #000; width: 40mm; display: inline-block; margin-top: 5mm; }
-.signature-img { max-height: 15mm; max-width: 40mm; object-fit: contain; display: inline-block; }
-.signature-label { font-size: 7.5pt; color: #000; margin-top: 1px; }
-@media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; margin: 0; padding: 0; width: 100%; ${engravingPage ? "" : "height: 100%; overflow: hidden;"} } .invoice { transform: scale(0.97); transform-origin: top center; page-break-after: avoid; } }
-.invoice + .invoice { break-before: page; page-break-before: always; }
-</style></head>
-<body>
-<div class="invoice">
+    return {
+        title: `Invoice - ${resolvedInvoiceNumber}`,
+        multiPage: Boolean(engravingPage),
+        body: `<div class="invoice">
     <div class="header">
         ${companyBlock}
         <div class="invoice-title">
@@ -385,9 +334,79 @@ table.items tr:nth-child(even) { background: #fff; }
         <span>Invoice ${resolvedInvoiceNumber} · ${orderDate}</span>
         <span>${footerText}</span>
     </div>
-</div>${engravingPage}
+</div>${engravingPage}`,
+    };
+}
+
+function invoiceDocument(title, body, multiPage) {
+    return `<!DOCTYPE html>
+<html><head>
+<meta charset="utf-8">
+<title>${title}</title>
+<style>
+@page { size: A4; margin: 4mm; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Segoe UI', Arial, sans-serif; font-size: 8.5pt; color: #000; line-height: 1.25; }
+.invoice { max-width: 210mm; margin: 0 auto; padding: 4mm; }
+.header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 3mm; padding-bottom: 2mm; border-bottom: 1.5px solid #000; }
+.company-name { font-size: 13pt; font-weight: bold; color: #000; }
+.company-gstin { font-size: 8pt; color: #000; margin-top: 1px; }
+.company-details { font-size: 7.5pt; color: #000; margin-top: 1mm; }
+.invoice-title { text-align: right; }
+.invoice-title h2 { font-size: 12pt; color: #000; text-transform: uppercase; letter-spacing: 1px; }
+.invoice-meta { font-size: 8pt; color: #000; margin-top: 1mm; }
+.invoice-meta strong { color: #000; }
+.addresses { display: flex; gap: 4mm; margin: 3mm 0; }
+.address-block { flex: 1; padding: 2mm; border-radius: 1.5mm; border: 0.5pt solid #000; }
+.address-label { font-size: 7pt; text-transform: uppercase; letter-spacing: 0.5px; color: #000; font-weight: bold; margin-bottom: 1mm; border-bottom: 0.5pt solid #000; padding-bottom: 0.5mm; display: inline-block; }
+.address-name { font-weight: bold; font-size: 9pt; color: #000; }
+table.items { width: 100%; border-collapse: collapse; margin: 3mm 0; border: 0.5px solid #000; }
+table.items th { background: #fff; color: #000; padding: 1mm 1.5mm; font-size: 7.5pt; text-transform: uppercase; border: 0.5px solid #000; }
+table.items td { padding: 1mm 1.5mm; border: 0.5px solid #000; font-size: 8pt; }
+table.items tr:nth-child(even) { background: #fff; }
+.totals { display: flex; justify-content: flex-end; margin-top: 2mm; }
+.totals-table { width: 50%; border-collapse: collapse; }
+.totals-table td { padding: 1mm 1.5mm; font-size: 8pt; }
+.totals-table .total-row { font-weight: bold; font-size: 9pt; color: #000; border-top: 1.5px solid #000; }
+.totals-table .tax-row td { font-size: 8pt; color: #000; }
+.totals-table .label { text-align: right; padding-right: 2mm; }
+.totals-table .value { text-align: right; }
+.amount-words { margin-top: 3mm; padding: 1.5mm; border: 0.5pt solid #000; border-radius: 1.5mm; font-size: 8pt; }
+.amount-words strong { color: #000; }
+.payment-status { margin-top: 3mm; display: flex; gap: 3mm; }
+.status-badge { display: inline-block; padding: 1mm 2mm; border-radius: 1.5mm; font-size: 7.5pt; font-weight: bold; text-transform: uppercase; border: 0.5px solid #000; background: #fff; color: #000; }
+.status-paid { background: #fff; color: #000; border: 1px solid #000; }
+.status-cod { background: #fff; color: #000; border: 1px solid #000; }
+.status-partial { background: #fff; color: #000; border: 1px solid #000; }
+.gst-info { margin-top: 2mm; padding: 1.5mm; border: 0.5pt solid #000; border-radius: 1.5mm; font-size: 7.5pt; color: #000; background: #fff; }
+.footer { margin-top: 4mm; padding-top: 2mm; border-top: 1px solid #000; display: flex; justify-content: space-between; font-size: 7.5pt; color: #000; }
+.terms { margin-top: 3mm; padding: 1.5mm; border: 0.5pt solid #000; border-radius: 1.5mm; font-size: 7.5pt; color: #000; }
+.terms strong { color: #000; display: block; margin-bottom: 0.5mm; font-size: 8pt; }
+.bnpl-box { border: 1pt solid #000; padding: 1.5mm; margin-top: 3mm; text-align: center; }
+.bnpl-main { font-weight: bold; font-size: 9pt; }
+.bnpl-sub { font-size: 7.5pt; margin-top: 0.5mm; }
+.signature { margin-top: 6mm; text-align: right; }
+.signature-line { border-top: 1px solid #000; width: 40mm; display: inline-block; margin-top: 5mm; }
+.signature-img { max-height: 15mm; max-width: 40mm; object-fit: contain; display: inline-block; }
+.signature-label { font-size: 7.5pt; color: #000; margin-top: 1px; }
+@media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; margin: 0; padding: 0; width: 100%; ${multiPage ? "" : "height: 100%; overflow: hidden;"} } .invoice { transform: scale(0.97); transform-origin: top center; page-break-after: avoid; } }
+.invoice + .invoice { break-before: page; page-break-before: always; }
+</style></head>
+<body>
+${body}
 <script>window.onload=function(){window.print();};</script>
 </body></html>`;
+}
+
+export function generateInvoiceHtml(params) {
+    const { title, body, multiPage } = renderInvoicePages(params);
+    return invoiceDocument(title, body, multiPage);
+}
+
+/** One document containing several invoices, each starting on a new page. */
+export function generateInvoicesHtml(list, title = "Invoices") {
+    const body = list.map(params => renderInvoicePages(params).body).join("\n");
+    return invoiceDocument(title, body, true);
 }
 
 /**

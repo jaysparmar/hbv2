@@ -1,7 +1,7 @@
 import { json } from "@remix-run/node";
 import { useLoaderData, useNavigate } from "@remix-run/react";
 import { useState, useMemo } from "react";
-import { Page, Layout, Card, IndexTable, Text, Badge, BlockStack, InlineGrid, Box, Button, TextField } from "@shopify/polaris";
+import { Page, Layout, Card, IndexTable, Text, Badge, BlockStack, InlineGrid, Box, Button, TextField, Banner } from "@shopify/polaris";
 import db from "../db.server";
 import { authenticate } from "../shopify.server";
 
@@ -29,6 +29,8 @@ export default function DispatchDetails() {
     const navigate = useNavigate();
     const [isDownloading, setIsDownloading] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
+    const [isPrinting, setIsPrinting] = useState(false);
+    const [printError, setPrintError] = useState(null);
 
     const filteredParcels = useMemo(() => {
         if (!searchQuery.trim()) return dispatch.parcels;
@@ -60,6 +62,33 @@ export default function DispatchDetails() {
         }
     };
 
+    const handlePrintInvoices = async () => {
+        setPrintError(null);
+        // Opened before the request so the browser doesn't treat it as an unprompted popup.
+        const printWindow = window.open("", "_blank", "width=800,height=1000");
+        if (!printWindow) {
+            setPrintError("The print window was blocked. Allow popups for this site and try again.");
+            return;
+        }
+        printWindow.document.write("<p>Preparing invoices…</p>");
+        setIsPrinting(true);
+        try {
+            const response = await fetch(`/api/dispatches/${dispatch.id}/invoices`);
+            if (!response.ok) throw new Error(await response.text() || "Failed to generate invoices.");
+            const html = await response.text();
+            printWindow.document.open();
+            printWindow.document.write(html);
+            printWindow.document.close();
+            const skipped = response.headers.get("X-Skipped-Orders");
+            if (skipped) setPrintError(`These orders could not be loaded and are not in the printout: ${decodeURIComponent(skipped)}`);
+        } catch (error) {
+            printWindow.close();
+            setPrintError(error.message || "Failed to generate invoices.");
+        } finally {
+            setIsPrinting(false);
+        }
+    };
+
     return (
         <Page
             backAction={{ content: 'Dispatches', onAction: () => navigate('/app/dispatches') }}
@@ -69,10 +98,19 @@ export default function DispatchDetails() {
                 onAction: handleDownload,
                 loading: isDownloading
             }}
+            secondaryActions={[{
+                content: "Print All Invoices",
+                onAction: handlePrintInvoices,
+                loading: isPrinting,
+                disabled: dispatch.parcels.length === 0,
+            }]}
         >
             <Layout>
                 <Layout.Section>
                     <BlockStack gap="400">
+                        {printError && (
+                            <Banner tone="critical" onDismiss={() => setPrintError(null)}><p>{printError}</p></Banner>
+                        )}
                         <Card>
                             <BlockStack gap="400">
                                 <Text variant="headingMd" as="h2">Dispatch Details</Text>
