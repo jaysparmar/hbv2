@@ -168,7 +168,9 @@ export default function DispatchDetails() {
                                 {filteredParcels.map((parcel) => (
                                     <IndexTable.Row key={parcel.id} id={parcel.id}>
                                         <IndexTable.Cell>
-                                            <Button variant="plain" onClick={() => navigate(`/app/orders/${parcel.orderId.replace("gid://shopify/Order/", "")}`)}>
+                                            <Button variant="plain" onClick={() => navigate(parcel.orderId.startsWith("custom-")
+                                                ? `/app/custom-orders/${parcel.orderId.replace("custom-", "")}`
+                                                : `/app/orders/${parcel.orderId.replace("gid://shopify/Order/", "")}`)}>
                                                 <Text variant="bodyMd" fontWeight="bold">{parcel.orderName}</Text>
                                             </Button>
                                         </IndexTable.Cell>
