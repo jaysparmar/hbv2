@@ -8,6 +8,7 @@ import {
 import { SearchIcon, DeleteIcon, ViewIcon, CreditCardIcon, ReceiptIcon, DeliveryIcon } from "@shopify/polaris-icons";
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
+import { deleteEngravings } from "../utils/engraving.server";
 import { useState, useCallback, useEffect, useMemo } from "react";
 import { INDIAN_STATES } from "../utils/indianStates";
 
@@ -49,6 +50,7 @@ export const action = async ({ request }) => {
   if (intent === "delete") {
     const orderId = parseInt(formData.get("orderId"), 10);
     await prisma.customOrder.delete({ where: { id: orderId } });
+    await deleteEngravings(`custom-${orderId}`);
     return json({ success: true });
   }
 

@@ -2,6 +2,7 @@ import { json } from "@remix-run/node";
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
 import { getPrintSettings, withBnplFlags } from "../utils/printSettings.server";
+import { getEngravingForPrint } from "../utils/engraving.server";
 
 /**
  * API route to fetch the order + shop + print-settings data needed for printing.
@@ -156,8 +157,14 @@ export const action = async ({ request }) => {
             invoice = localInvoice;
         }
 
+        const engravingOrderId = orderId.startsWith("custom-") || orderId.startsWith("gid://")
+            ? orderId
+            : `gid://shopify/Order/${orderId}`;
+        const engraving = await getEngravingForPrint(engravingOrderId);
+
         return json({
             intent: "getLabelData",
+            engraving,
             order: orderResultData,
             shop: shopResultData,
             printSettings,

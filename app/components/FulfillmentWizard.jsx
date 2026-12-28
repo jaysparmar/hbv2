@@ -236,7 +236,8 @@ export default function FulfillmentWizard({ open, onClose, orderId, orderName, c
                 shop: labelData.shop,
                 printSettings: labelFetcher.data?.printSettings,
                 parcels: labelFetcher.data?.parcels,
-                invoiceNumber: labelFetcher.data?.invoice?.invoiceNumber
+                invoiceNumber: labelFetcher.data?.invoice?.invoiceNumber,
+                engraving: labelFetcher.data?.engraving
             });
         }
     }, [labelData, labelFetcher.data]);

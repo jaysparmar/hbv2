@@ -330,7 +330,8 @@ export default function Index() {
           order: invoiceFetcher.data.order, 
           shop: invoiceFetcher.data.shop, 
           printSettings: invoiceFetcher.data.printSettings,
-          invoiceNumber: invoiceFetcher.data.invoice?.invoiceNumber
+          invoiceNumber: invoiceFetcher.data.invoice?.invoiceNumber,
+          engraving: invoiceFetcher.data.engraving
         });
       }
       setInvoiceOrderId(null);
