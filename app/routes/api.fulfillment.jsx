@@ -1,6 +1,7 @@
 import { json } from "@remix-run/node";
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
+import { ensureEngravingInvoice } from "../utils/engraving.server";
 
 export const action = async ({ request }) => {
     const { admin } = await authenticate.admin(request);
@@ -194,6 +195,8 @@ export const action = async ({ request }) => {
                             create: { key: "invoice_start_serial", value: (serialNum + 1).toString() }
                         });
                     }
+
+                    await ensureEngravingInvoice(tx, orderId);
 
                     const parcel = await tx.parcel.create({
                         data: {

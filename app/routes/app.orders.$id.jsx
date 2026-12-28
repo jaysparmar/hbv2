@@ -28,6 +28,8 @@ import {
 import { authenticate } from "../shopify.server";
 import prisma from "../db.server";
 import FulfillmentWizard from "../components/FulfillmentWizard";
+import EngravingCard from "../components/EngravingCard";
+import { getEngravingConfig, getEngravingForPrint, saveEngravings } from "../utils/engraving.server";
 import { printLabel } from "../utils/printLabel";
 import { printInvoice } from "../utils/printInvoice";
 import { withBnplFlags } from "../utils/printSettings.server";
@@ -176,7 +178,10 @@ export const loader = async ({ request, params }) => {
 
     const invoice = await prisma.invoice.findUnique({ where: { orderId } });
 
-    return json({ order, packages, carriers, addons, parcels, shop, printSettings, invoice });
+    const engraving = await getEngravingForPrint(orderId);
+    const engravingConfig = await getEngravingConfig();
+
+    return json({ order, packages, carriers, addons, parcels, shop, printSettings, invoice, engraving, engravingConfig });
 };
 
 export const action = async ({ request, params }) => {
@@ -186,6 +191,26 @@ export const action = async ({ request, params }) => {
     const orderId = `gid://shopify/Order/${params.id}`;
 
     let errors = [];
+
+    if (formData.get("intent") === "saveEngraving") {
+        const itemsResponse = await admin.graphql(
+            `#graphql
+      query getOrderItemsForEngraving($id: ID!) {
+        order(id: $id) {
+          lineItems(first: 50) {
+            edges { node { id title quantity } }
+          }
+        }
+      }`,
+            { variables: { id: orderId } }
+        );
+        const itemsResult = await itemsResponse.json();
+        const items = (itemsResult.data?.order?.lineItems.edges || []).map(({ node }) => ({
+            key: node.id, title: node.title, quantity: node.quantity,
+        }));
+        const error = await saveEngravings(orderId, items, JSON.parse(formData.get("entries") || "[]"));
+        return json({ intent: "saveEngraving", error });
+    }
 
     if (actionType === "updateNote") {
         const note = formData.get("note");
@@ -347,7 +372,7 @@ export const action = async ({ request, params }) => {
 };
 
 export default function OrderDetails() {
-    const { order, packages, carriers, addons, parcels, shop, printSettings, invoice } = useLoaderData();
+    const { order, packages, carriers, addons, parcels, shop, printSettings, invoice, engraving, engravingConfig } = useLoaderData();
     const actionData = useActionData();
     const submit = useSubmit();
     const navigation = useNavigation();
@@ -412,8 +437,8 @@ export default function OrderDetails() {
     }, [order, shop, printSettings]);
 
     const handlePrintInvoice = useCallback(() => {
-        printInvoice({ order, shop, printSettings, parcels, invoiceNumber: invoice?.invoiceNumber });
-    }, [order, shop, printSettings, parcels, invoice]);
+        printInvoice({ order, shop, printSettings, parcels, invoiceNumber: invoice?.invoiceNumber, engraving });
+    }, [order, shop, printSettings, parcels, invoice, engraving]);
 
     if (!order) {
         return (
@@ -523,6 +548,13 @@ export default function OrderDetails() {
                                 </Box>
                             </BlockStack>
                         </Card>
+
+                        <EngravingCard
+                            items={order.lineItems.edges.map(({ node }) => ({ key: node.id, title: node.title, quantity: node.quantity }))}
+                            engravings={engraving?.lines || []}
+                            config={engravingConfig}
+                            locked={parcels.length > 0}
+                        />
 
                         {/* Parcels (from DB) */}
                         {parcels && parcels.length > 0 && (

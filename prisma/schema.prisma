@@ -215,3 +215,22 @@ model Delivery {
 
 
 
+model Engraving {
+  id          Int      @id @default(autoincrement())
+  orderId     String // Shopify order GID or `custom-<id>`, same as Parcel.orderId
+  lineItemKey String // Shopify line item GID, or variantId for custom orders
+  title       String   @db.Text
+  units       String   @db.Text // JSON array with one text per engraved unit
+  unitPrice   Float
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([orderId, lineItemKey])
+}
+
+model EngravingInvoice {
+  id            Int      @id @default(autoincrement())
+  orderId       String   @unique
+  invoiceNumber String   @unique
+  createdAt     DateTime @default(now())
+}

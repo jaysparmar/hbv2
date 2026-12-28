@@ -171,7 +171,8 @@ export default function ParcelsMaster() {
                     shop: invoiceFetcher.data.shop, 
                     printSettings: invoiceFetcher.data.printSettings,
                     parcels: invoiceFetcher.data.parcels || [parcels.find(p => p.id === invoiceParcelId)],
-                    invoiceNumber: invoiceFetcher.data.invoice?.invoiceNumber
+                    invoiceNumber: invoiceFetcher.data.invoice?.invoiceNumber,
+                    engraving: invoiceFetcher.data.engraving
                 });
             }
             setInvoiceParcelId(null);

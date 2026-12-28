@@ -15,6 +15,8 @@ function isGujarat(province) {
     return GUJARAT_VARIANTS.includes(province.toLowerCase().trim());
 }
 
+const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
 /**
  * Generate the full HTML document for a tax invoice.
  *
@@ -22,9 +24,10 @@ function isGujarat(province) {
  * @param {Object} params.order         - Shopify order object
  * @param {Object} params.shop          - Shopify shop object
  * @param {Object} [params.printSettings] - Optional print settings from DB
+ * @param {Object} [params.engraving] - `{ invoiceNumber, lines }`; printed as a second invoice
  * @returns {string} Full HTML document string
  */
-export function generateInvoiceHtml({ order, shop, printSettings = {}, parcels = [], invoiceNumber }) {
+export function generateInvoiceHtml({ order, shop, printSettings = {}, parcels = [], invoiceNumber, engraving }) {
     const s = printSettings;
     const resolvedInvoiceNumber = invoiceNumber || order.name;
     const currency = order.totalPriceSet.shopMoney.currencyCode;
@@ -112,6 +115,122 @@ export function generateInvoiceHtml({ order, shop, printSettings = {}, parcels =
         </tr>`;
     }).join("");
 
+    const companyBlock = `<div>
+            <div class="company-name">${companyName}</div>
+            ${gstin ? `<div class="company-gstin">GSTIN: ${gstin}</div>` : ""}
+            <div class="company-details">
+                ${storeAddr.address1 ? `${storeAddr.address1}<br>` : ""}
+                ${storeAddr.address2 ? `${storeAddr.address2}<br>` : ""}
+                ${[storeAddr.city, storeAddr.province, storeAddr.zip].filter(Boolean).join(", ")}
+                ${storeAddr.phone ? `<br>Phone: ${storeAddr.phone}` : ""}
+                ${storeEmail ? `<br>${storeEmail}` : ""}
+            </div>
+        </div>`;
+    const addressBlocks = `<div class="addresses">
+        <div class="address-block">
+            <div class="address-label">Bill To</div>
+            <div class="address-name">${cName}</div>
+            ${addr.address1 ? `<div>${addr.address1}</div>` : ""}
+            ${addr.address2 ? `<div>${addr.address2}</div>` : ""}
+            <div>${[addr.city, addr.province, addr.zip].filter(Boolean).join(", ")}</div>
+            ${addr.country ? `<div>${addr.country}</div>` : ""}
+            ${customerPhone ? `<div>Phone: ${customerPhone}</div>` : ""}
+            ${customerEmail ? `<div>${customerEmail}</div>` : ""}
+        </div>
+        <div class="address-block">
+            <div class="address-label">Ship To</div>
+            <div class="address-name">${cName}</div>
+            ${addr.address1 ? `<div>${addr.address1}</div>` : ""}
+            ${addr.address2 ? `<div>${addr.address2}</div>` : ""}
+            <div>${[addr.city, addr.province, addr.zip].filter(Boolean).join(", ")}</div>
+            ${addr.country ? `<div>${addr.country}</div>` : ""}
+        </div>
+    </div>`;
+    const signatureBlock = `<div class="signature">
+        ${s.invoice_signature 
+            ? `<div><img src="${s.invoice_signature}" class="signature-img" /></div>`
+            : `<div class="signature-line"></div>`
+        }
+        <div class="signature-label">Authorized Signature</div>
+    </div>`;
+
+    // ─── Engraving invoice (second page, engraving prices are GST-inclusive) ───
+    const engravingPage = engraving?.lines?.length
+        ? engravingInvoiceHtml()
+        : "";
+
+    function engravingInvoiceHtml() {
+        const number = escapeHtml(engraving.invoiceNumber || order.name);
+        const total = engraving.lines.reduce((sum, l) => sum + l.units.length * l.unitPrice, 0);
+        const taxable = total / (1 + gstRate);
+        const gst = total - taxable;
+        const rows = engraving.lines.map((line, i) => `<tr>
+            <td style="text-align:center">${i + 1}</td>
+            <td>Engraving: ${escapeHtml(line.title)}
+                ${line.units.map((text, n) => `<div>${n + 1}. “${escapeHtml(text)}”</div>`).join("")}
+            </td>
+            <td style="text-align:center">${line.units.length}</td>
+            <td style="text-align:right">${fmt(line.unitPrice / (1 + gstRate))}</td>
+            <td style="text-align:right">${fmt(line.units.length * line.unitPrice / (1 + gstRate))}</td>
+        </tr>`).join("");
+        const taxRow = (label, amount) =>
+            `<tr class="tax-row"><td class="label">${label}:</td><td class="value">${fmt(amount)}</td></tr>`;
+
+        return `
+<div class="invoice">
+    <div class="header">
+        ${companyBlock}
+        <div class="invoice-title">
+            <h2>Engraving Invoice</h2>
+            <div class="invoice-meta">
+                <strong>Invoice #:</strong> ${number}<br>
+                <strong>Order:</strong> ${escapeHtml(order.name)}<br>
+                <strong>Date:</strong> ${orderDate}
+            </div>
+        </div>
+    </div>
+
+    ${addressBlocks}
+
+    <table class="items">
+        <thead>
+            <tr>
+                <th style="width:8%;text-align:center">#</th>
+                <th style="width:42%">Description</th>
+                <th style="width:12%;text-align:center">Qty</th>
+                <th style="width:19%;text-align:right">Unit Price</th>
+                <th style="width:19%;text-align:right">Taxable Amt</th>
+            </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+    </table>
+
+    <div class="totals">
+        <table class="totals-table">
+            <tr><td class="label">Taxable Amount:</td><td class="value">${fmt(taxable)}</td></tr>
+            ${customerInGujarat
+                ? taxRow("SGST @ 2.5%", gst / 2) + taxRow("CGST @ 2.5%", gst / 2)
+                : taxRow("IGST @ 5%", gst)}
+            <tr class="total-row">
+                <td class="label" style="padding-top:2mm">Grand Total (Incl. GST):</td>
+                <td class="value" style="padding-top:2mm">${fmt(total)}</td>
+            </tr>
+        </table>
+    </div>
+
+    <div class="amount-words">
+        <strong>Amount in words:</strong> ${numberToWords(total)}
+    </div>
+
+    ${signatureBlock}
+
+    <div class="footer">
+        <span>Invoice ${number} · ${orderDate}</span>
+        <span>${footerText}</span>
+    </div>
+</div>`;
+    }
+
     return `<!DOCTYPE html>
 <html><head>
 <meta charset="utf-8">
@@ -162,22 +281,13 @@ table.items tr:nth-child(even) { background: #fff; }
 .signature-line { border-top: 1px solid #000; width: 40mm; display: inline-block; margin-top: 5mm; }
 .signature-img { max-height: 15mm; max-width: 40mm; object-fit: contain; display: inline-block; }
 .signature-label { font-size: 7.5pt; color: #000; margin-top: 1px; }
-@media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; } .invoice { transform: scale(0.97); transform-origin: top center; page-break-after: avoid; } }
+@media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; margin: 0; padding: 0; width: 100%; ${engravingPage ? "" : "height: 100%; overflow: hidden;"} } .invoice { transform: scale(0.97); transform-origin: top center; page-break-after: avoid; } }
+.invoice + .invoice { break-before: page; page-break-before: always; }
 </style></head>
 <body>
 <div class="invoice">
     <div class="header">
-        <div>
-            <div class="company-name">${companyName}</div>
-            ${gstin ? `<div class="company-gstin">GSTIN: ${gstin}</div>` : ""}
-            <div class="company-details">
-                ${storeAddr.address1 ? `${storeAddr.address1}<br>` : ""}
-                ${storeAddr.address2 ? `${storeAddr.address2}<br>` : ""}
-                ${[storeAddr.city, storeAddr.province, storeAddr.zip].filter(Boolean).join(", ")}
-                ${storeAddr.phone ? `<br>Phone: ${storeAddr.phone}` : ""}
-                ${storeEmail ? `<br>${storeEmail}` : ""}
-            </div>
-        </div>
+        ${companyBlock}
         <div class="invoice-title">
             <h2>${invoiceTitle}</h2>
             <div class="invoice-meta">
@@ -188,26 +298,7 @@ table.items tr:nth-child(even) { background: #fff; }
         </div>
     </div>
 
-    <div class="addresses">
-        <div class="address-block">
-            <div class="address-label">Bill To</div>
-            <div class="address-name">${cName}</div>
-            ${addr.address1 ? `<div>${addr.address1}</div>` : ""}
-            ${addr.address2 ? `<div>${addr.address2}</div>` : ""}
-            <div>${[addr.city, addr.province, addr.zip].filter(Boolean).join(", ")}</div>
-            ${addr.country ? `<div>${addr.country}</div>` : ""}
-            ${customerPhone ? `<div>Phone: ${customerPhone}</div>` : ""}
-            ${customerEmail ? `<div>${customerEmail}</div>` : ""}
-        </div>
-        <div class="address-block">
-            <div class="address-label">Ship To</div>
-            <div class="address-name">${cName}</div>
-            ${addr.address1 ? `<div>${addr.address1}</div>` : ""}
-            ${addr.address2 ? `<div>${addr.address2}</div>` : ""}
-            <div>${[addr.city, addr.province, addr.zip].filter(Boolean).join(", ")}</div>
-            ${addr.country ? `<div>${addr.country}</div>` : ""}
-        </div>
-    </div>
+    ${addressBlocks}
 
     <table class="items">
         <thead>
@@ -288,19 +379,13 @@ table.items tr:nth-child(even) { background: #fff; }
         ${termsText.split("\n").map(l => `<div>${l}</div>`).join("")}
     </div>` : ""}
 
-    <div class="signature">
-        ${s.invoice_signature 
-            ? `<div><img src="${s.invoice_signature}" class="signature-img" /></div>`
-            : `<div class="signature-line"></div>`
-        }
-        <div class="signature-label">Authorized Signature</div>
-    </div>
+    ${signatureBlock}
 
     <div class="footer">
         <span>Invoice ${resolvedInvoiceNumber} · ${orderDate}</span>
         <span>${footerText}</span>
     </div>
-</div>
+</div>${engravingPage}
 <script>window.onload=function(){window.print();};</script>
 </body></html>`;
 }

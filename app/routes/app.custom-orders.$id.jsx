@@ -11,9 +11,17 @@ import { useState, useEffect, useCallback } from "react";
 import { printLabel } from "../utils/printLabel";
 import { printInvoice } from "../utils/printInvoice";
 import { INDIAN_STATES } from "../utils/indianStates";
+import EngravingCard from "../components/EngravingCard";
+import {
+  getEngravingConfig, getEngravings, saveEngravings,
+  reconcileEngravings, deleteEngravings, ensureEngravingInvoice,
+} from "../utils/engraving.server";
 
 // A parcel counts as shipped once it has been added to a dispatchment or has moved past "pending".
 const isParcelShipped = (parcel) => parcel.dispatchmentId !== null || parcel.dispatchStatus !== "pending";
+
+const toEngravingItems = (items) =>
+  items.map(i => ({ key: String(i.variantId), title: i.title, quantity: parseInt(i.quantity || 1, 10) }));
 
 // --- LOADER ---
 export const loader = async ({ request, params }) => {
@@ -34,7 +42,12 @@ export const loader = async ({ request, params }) => {
     prisma.invoice.findUnique({ where: { orderId: `custom-${orderId}` } })
   ]);
 
-  return json({ order, carriers, packages, addons, parcels, transactions, invoice });
+  const [engravings, engravingConfig] = await Promise.all([
+    getEngravings(`custom-${orderId}`),
+    getEngravingConfig(),
+  ]);
+
+  return json({ engravings, engravingConfig, order, carriers, packages, addons, parcels, transactions, invoice });
 };
 
 // --- ACTION ---
@@ -59,6 +72,14 @@ export const action = async ({ request, params }) => {
 
   const intent = formData.get("intent");
   const orderId = parseInt(params.id, 10);
+
+  if (intent === "saveEngraving") {
+    const order = await prisma.customOrder.findUnique({ where: { id: orderId } });
+    if (!order) return json({ error: "Order not found", intent }, { status: 404 });
+    const items = toEngravingItems(JSON.parse(order.items || "[]"));
+    const error = await saveEngravings(`custom-${orderId}`, items, JSON.parse(formData.get("entries") || "[]"));
+    return json({ intent, error });
+  }
 
   if (intent === "addPayment") {
     const amount = parseFloat(formData.get("amount"));
@@ -187,6 +208,8 @@ export const action = async ({ request, params }) => {
         });
       }
 
+      await ensureEngravingInvoice(tx, `custom-${orderId}`);
+
       const newParcel = await tx.parcel.create({
         data: {
           orderId: `custom-${orderId}`,
@@ -274,11 +297,15 @@ export const action = async ({ request, params }) => {
     }
 
     await prisma.customOrder.update({ where: { id: orderId }, data });
+    if (data.items) {
+      await reconcileEngravings(`custom-${orderId}`, toEngravingItems(JSON.parse(data.items)));
+    }
     return json({ success: true, intent: "update" });
   }
 
   if (intent === "delete") {
     await prisma.customOrder.delete({ where: { id: orderId } });
+    await deleteEngravings(`custom-${orderId}`);
     return json({ success: true });
   }
 
@@ -308,7 +335,7 @@ export const action = async ({ request, params }) => {
 
 // --- COMPONENT ---
 export default function CustomOrderDetail() {
-  const { order, carriers, packages, addons, parcels, transactions, invoice } = useLoaderData();
+  const { engravings, engravingConfig, order, carriers, packages, addons, parcels, transactions, invoice } = useLoaderData();
   const navigate = useNavigate();
   const submit = useSubmit();
   const [searchParams] = useSearchParams();
@@ -562,6 +589,15 @@ export default function CustomOrderDetail() {
                   </List>
                 </BlockStack>
               </Card>
+            )}
+
+            {items.length > 0 && (
+              <EngravingCard
+                items={toEngravingItems(items)}
+                engravings={engravings}
+                config={engravingConfig}
+                locked={hasParcels}
+              />
             )}
 
             {parcels.length > 0 && (

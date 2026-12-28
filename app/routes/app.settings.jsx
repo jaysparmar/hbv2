@@ -13,22 +13,24 @@ import {
   Divider,
   Badge,
 } from "@shopify/polaris";
-import { EmailNewsletterIcon, CreditCardIcon, ChevronRightIcon, PersonIcon, FileIcon, ProductIcon } from "@shopify/polaris-icons";
+import { EmailNewsletterIcon, CreditCardIcon, ChevronRightIcon, PersonIcon, FileIcon, ProductIcon, EditIcon } from "@shopify/polaris-icons";
 
 export const loader = async ({ request }) => {
   await authenticate.admin(request);
-  const [smtpHost, razorpayKey] = await Promise.all([
+  const [smtpHost, razorpayKey, engravingPrice] = await Promise.all([
     prisma.setting.findUnique({ where: { key: "smtp_host" } }),
     prisma.setting.findUnique({ where: { key: "razorpay_key_id" } }),
+    prisma.setting.findUnique({ where: { key: "engraving_price" } }),
   ]);
   return {
     smtpConfigured: !!(smtpHost?.value),
     paymentConfigured: !!(razorpayKey?.value),
+    engravingConfigured: !!(engravingPrice?.value),
   };
 };
 
 export default function SettingsPage() {
-  const { smtpConfigured, paymentConfigured } = useLoaderData();
+  const { smtpConfigured, paymentConfigured, engravingConfigured } = useLoaderData();
   const matches = useMatches();
   const isIndex = matches[matches.length - 1].id === "routes/app.settings";
 
@@ -64,6 +66,13 @@ export default function SettingsPage() {
       title: "Print Settings",
       description: "Configure shipping label and invoice templates.",
       configured: true,
+    },
+    {
+      to: "/app/settings/engraving",
+      icon: EditIcon,
+      title: "Engraving",
+      description: "Set the engraving price and engraving invoice numbering.",
+      configured: engravingConfigured,
     },
     {
       to: "/app/settings/addons",
