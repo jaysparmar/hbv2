@@ -12,6 +12,9 @@ import { printLabel } from "../utils/printLabel";
 import { printInvoice } from "../utils/printInvoice";
 import { INDIAN_STATES } from "../utils/indianStates";
 
+// A parcel counts as shipped once it has been added to a dispatchment or has moved past "pending".
+const isParcelShipped = (parcel) => parcel.dispatchmentId !== null || parcel.dispatchStatus !== "pending";
+
 // --- LOADER ---
 export const loader = async ({ request, params }) => {
   await authenticate.admin(request);
@@ -222,10 +225,14 @@ export const action = async ({ request, params }) => {
     const order = await prisma.customOrder.findUnique({ where: { id: orderId } });
     if (!order) return json({ error: "Order not found" }, { status: 404 });
 
-    const parcelCount = await prisma.parcel.count({ where: { orderId: `custom-${orderId}` } });
-    if (parcelCount > 0) {
-      return json({ error: "This order has parcels attached to it. Delete all parcels before editing the order.", intent: "update" }, { status: 400 });
+    const orderParcels = await prisma.parcel.findMany({
+      where: { orderId: `custom-${orderId}` },
+      select: { dispatchmentId: true, dispatchStatus: true },
+    });
+    if (orderParcels.some(isParcelShipped)) {
+      return json({ error: "A parcel for this order has already been shipped, so the order can no longer be edited.", intent: "update" }, { status: 400 });
     }
+    const hasParcels = orderParcels.length > 0;
 
     const customerName = formData.get("customerName");
     const customerEmail = formData.get("customerEmail");
@@ -243,9 +250,10 @@ export const action = async ({ request, params }) => {
       address1, address2, city, province, zip, country, orderType,
     };
 
-    // Products/discount only editable while no payment has been recorded yet.
+    // Products/discount only editable while no payment has been recorded yet and no
+    // parcel exists (parcels snapshot the order's COD value when fulfilled).
     const hasPayment = order.partialPaymentAmount > 0 || order.paymentStatus !== "UNPAID";
-    if (!hasPayment) {
+    if (!hasPayment && !hasParcels) {
       const itemsJson = formData.get("items");
       if (itemsJson !== null) {
         const discountType = formData.get("discountType");
@@ -312,8 +320,8 @@ export default function CustomOrderDetail() {
   const [parcelToDelete, setParcelToDelete] = useState(null);
   const hasPayment = order.partialPaymentAmount > 0 || order.paymentStatus !== "UNPAID";
   const hasParcels = parcels.length > 0;
-  const hasDispatchedParcel = parcels.some(p => p.dispatchmentId !== null);
-  const canEditOrder = !hasParcels;
+  const hasShippedParcel = parcels.some(isParcelShipped);
+  const canEditOrder = !hasShippedParcel;
 
   const deleteParcelFetcher = useFetcher();
   const handleDeleteParcel = useCallback(() => {
@@ -444,11 +452,11 @@ export default function CustomOrderDetail() {
         <Layout.Section>
           <BlockStack gap="400">
             {hasParcels && (
-              <Banner tone={hasDispatchedParcel ? "warning" : "info"}>
+              <Banner tone={hasShippedParcel ? "warning" : "info"}>
                 <p>
-                  {hasDispatchedParcel
-                    ? "This order can no longer be edited because it has a dispatched parcel. Dispatched parcels cannot be deleted, so this order is locked."
-                    : "This order cannot be edited while it has parcels attached. Delete all parcels below to make the order editable again."}
+                  {hasShippedParcel
+                    ? "This order can no longer be edited because a parcel has been shipped. Shipped parcels cannot be deleted, so this order is locked."
+                    : "Parcels have been created but not shipped yet, so customer and address details can still be edited. Products and discounts are locked until the parcels are deleted."}
                 </p>
               </Banner>
             )}
@@ -700,6 +708,7 @@ export default function CustomOrderDetail() {
         onClose={() => setEditModalOpen(false)}
         order={order}
         hasPayment={hasPayment}
+        hasParcels={hasParcels}
       />
 
       {/* Local Fulfillment Wizard */}
@@ -748,7 +757,7 @@ export default function CustomOrderDetail() {
       >
         <Modal.Section>
           <Text as="p">
-            Are you sure you want to delete this parcel{parcelToDelete?.awbNumber ? ` (AWB: ${parcelToDelete.awbNumber})` : ""}? Once all parcels are deleted, this order becomes editable again.
+            Are you sure you want to delete this parcel{parcelToDelete?.awbNumber ? ` (AWB: ${parcelToDelete.awbNumber})` : ""}? Once all parcels are deleted, products and discounts become editable again.
           </Text>
         </Modal.Section>
       </Modal>
@@ -757,7 +766,8 @@ export default function CustomOrderDetail() {
 }
 
 // --- EDIT ORDER MODAL ---
-function EditOrderModal({ open, onClose, order, hasPayment }) {
+function EditOrderModal({ open, onClose, order, hasPayment, hasParcels }) {
+  const itemsLocked = hasPayment || hasParcels;
   const fetcher = useFetcher();
   const searchFetcher = useFetcher();
 
@@ -863,7 +873,7 @@ function EditOrderModal({ open, onClose, order, hasPayment }) {
     fd.append("zip", zip);
     fd.append("country", country);
     fd.append("orderType", orderType);
-    if (!hasPayment) {
+    if (!itemsLocked) {
       fd.append("items", JSON.stringify(items));
       fd.append("discountType", discountType);
       fd.append("discountValue", discountValue || "0");
@@ -924,9 +934,15 @@ function EditOrderModal({ open, onClose, order, hasPayment }) {
           <Divider />
 
           <Text variant="headingMd" as="h3">Products</Text>
-          {hasPayment ? (
+          {itemsLocked ? (
             <BlockStack gap="200">
-              <Banner tone="info"><p>Products can't be edited after a payment has been recorded.</p></Banner>
+              <Banner tone="info">
+                <p>
+                  {hasPayment
+                    ? "Products can't be edited after a payment has been recorded."
+                    : "Products can't be edited while parcels exist for this order. Delete the parcels to change products."}
+                </p>
+              </Banner>
               {items.map((item, i) => (
                 <InlineStack key={i} align="space-between">
                   <Text as="span">{item.quantity} x {item.title}</Text>
